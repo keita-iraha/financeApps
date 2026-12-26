@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#101218" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MyFinance" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>My Finance Apps</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body class="view-list">
+  <div id="app" class="app-shell">
+    <!-- Left Pane: Watchlist -->
+    <aside id="watchlist-pane" class="pane watchlist-pane" aria-label="ウォッチリスト">
+      <header class="pane-header">
+        <div class="brand-row">
+          <div class="brand-title-wrap">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <h1 class="brand-title">My Finance Apps</h1>
+          </div>
+          <span id="mode-badge" class="mode-badge" title="データ接続モード">デモ</span>
+        </div>
+
+        <div class="pane-actions">
+          <button id="btn-add-ticker" type="button" class="btn btn-primary btn-sm">
+            ＋ 銘柄追加
+          </button>
+          <button id="btn-toggle-manage" type="button" class="btn btn-ghost btn-sm" aria-pressed="false">
+            編集
+          </button>
+          <button id="btn-refresh" type="button" class="btn btn-icon" title="最新データに更新" aria-label="更新">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+          </button>
+          <button id="btn-open-settings" type="button" class="btn btn-icon" title="GAS API設定" aria-label="設定">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="watchlist-status" class="status-banner hidden" role="status"></div>
+
+      <ul id="watchlist-items" class="watchlist-items" role="listbox" aria-label="登録銘柄一覧"></ul>
+    </aside>
+
+    <!-- Right Pane: Stock Detail -->
+    <main id="detail-pane" class="pane detail-pane" aria-label="銘柄詳細">
+      <!-- Mobile Back Header -->
+      <div class="mobile-detail-topbar">
+        <button id="btn-mobile-back" type="button" class="btn btn-ghost btn-sm">
+          ← 銘柄一覧
+        </button>
+        <span id="mobile-topbar-ticker" class="mobile-topbar-ticker"></span>
+        <button id="btn-mobile-edit" type="button" class="btn btn-ghost btn-sm">
+          編集
+        </button>
+      </div>
+
+      <div class="detail-scroll">
+        <!-- Detail Header -->
+        <section id="detail-header" class="detail-header">
+          <div class="detail-title-row">
+            <div class="detail-name-group">
+              <div class="detail-meta-tags">
+                <span id="detail-ticker-chip" class="ticker-chip">2559</span>
+                <span id="detail-symbol-chip" class="symbol-chip">TYO:2559</span>
+                <span id="detail-market-chip" class="market-chip">JP</span>
+              </div>
+              <h2 id="detail-display-name" class="detail-display-name">読み込み中...</h2>
+            </div>
+            <button id="btn-edit-current" type="button" class="btn btn-ghost btn-sm desktop-only">
+              保有・銘柄編集
+            </button>
+          </div>
+
+          <div class="detail-price-row">
+            <div id="detail-price" class="detail-price">--</div>
+            <div id="detail-change" class="detail-change">--</div>
+          </div>
+
+          <div id="detail-updated" class="detail-updated">--</div>
+        </section>
+
+        <!-- Chart Section -->
+        <section class="chart-card" aria-label="価格チャート">
+          <div class="chart-toolbar">
+            <div id="range-tabs" class="range-tabs" role="tablist" aria-label="チャート期間">
+              <button type="button" class="range-tab active" data-range="1D" role="tab" aria-selected="true">1日</button>
+              <button type="button" class="range-tab" data-range="5D" role="tab" aria-selected="false">5日</button>
+              <button type="button" class="range-tab" data-range="1M" role="tab" aria-selected="false">1か月</button>
+              <button type="button" class="range-tab" data-range="6M" role="tab" aria-selected="false">6か月</button>
+              <button type="button" class="range-tab" data-range="YTD" role="tab" aria-selected="false">年初来</button>
+              <button type="button" class="range-tab" data-range="1Y" role="tab" aria-selected="false">1年</button>
+              <button type="button" class="range-tab" data-range="5Y" role="tab" aria-selected="false">5年</button>
+              <button type="button" class="range-tab" data-range="MAX" role="tab" aria-selected="false">最大</button>
+            </div>
+            <span id="chart-hint" class="chart-hint"></span>
+          </div>
+
+          <div class="chart-canvas-wrap">
+            <canvas id="main-chart" aria-label="株価チャート"></canvas>
+            <div id="chart-loading" class="chart-overlay hidden">チャートを読み込み中...</div>
+            <div id="chart-empty" class="chart-overlay hidden">チャートデータがありません</div>
+          </div>
+        </section>
+
+        <!-- Optional Holdings & P&L Bar (Hidden when quantity <= 0) -->
+        <section id="holdings-bar" class="holdings-bar hidden" aria-label="保有資産・損益">
+          <div class="holdings-bar-head">
+            <span class="holdings-title">保有資産・評価損益</span>
+            <button id="btn-edit-holdings" type="button" class="btn-link">保有情報を編集</button>
+          </div>
+          <div class="holdings-grid">
+            <div class="holding-metric">
+              <span class="metric-label">保有株数</span>
+              <span id="holding-qty" class="metric-value">--</span>
+            </div>
+            <div class="holding-metric">
+              <span class="metric-label">平均取得単価</span>
+              <span id="holding-avg-cost" class="metric-value">--</span>
+            </div>
+            <div class="holding-metric">
+              <span class="metric-label">評価額</span>
+              <span id="holding-value" class="metric-value">--</span>
+            </div>
+            <div class="holding-metric">
+              <span class="metric-label">評価損益</span>
+              <span id="holding-pnl" class="metric-value">--</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Related News Section -->
+        <section class="news-section" aria-label="関連ニュース">
+          <div class="section-header">
+            <h3 class="section-title">関連ニュース</h3>
+            <span id="news-count-label" class="section-sub"></span>
+          </div>
+
+          <div id="news-loading" class="news-placeholder hidden">ニュースを取得中...</div>
+          <div id="news-grid" class="news-grid"></div>
+          <div id="news-more-wrap" class="news-more-wrap hidden">
+            <button id="btn-news-more" type="button" class="btn btn-ghost">もっと見る</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Navigation (iPhone Safari PWA) -->
+  <nav class="mobile-bottom-nav" aria-label="モバイルナビゲーション">
+    <button id="nav-tab-list" type="button" class="bottom-nav-btn active" data-view="list">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="8" y1="6" x2="21" y2="6"></line>
+        <line x1="8" y1="12" x2="21" y2="12"></line>
+        <line x1="8" y1="18" x2="21" y2="18"></line>
+        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+      </svg>
+      <span>リスト</span>
+    </button>
+    <button id="nav-tab-detail" type="button" class="bottom-nav-btn" data-view="detail">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+      </svg>
+      <span>詳細</span>
+    </button>
+    <button id="nav-tab-settings" type="button" class="bottom-nav-btn" data-view="settings">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+      <span>設定</span>
+    </button>
+  </nav>
+
+  <!-- Modal: Add / Edit Ticker -->
+  <div id="ticker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ticker-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="ticker-modal-title" class="modal-title">銘柄を追加</h3>
+        <button type="button" class="btn btn-icon modal-close" data-close-modal="ticker-modal" aria-label="閉じる">✕</button>
+      </div>
+      <form id="ticker-form" class="modal-body" novalidate>
+        <input type="hidden" id="field-id" />
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="field-ticker">ティッカー <span class="req">*</span></label>
+            <input id="field-ticker" type="text" placeholder="例: 7203 / AAPL" required autocomplete="off" />
+          </div>
+          <div class="form-field">
+            <label for="field-gf-symbol">Google Finance コード <span class="req">*</span></label>
+            <input id="field-gf-symbol" type="text" placeholder="例: TYO:7203 / NASDAQ:AAPL" required autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="field-display-name">表示名 <span class="req">*</span></label>
+          <input id="field-display-name" type="text" placeholder="例: トヨタ自動車" required autocomplete="off" />
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="field-currency">通貨</label>
+            <select id="field-currency">
+              <option value="JPY">JPY (円)</option>
+              <option value="USD">USD (米ドル)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="field-market">市場</label>
+            <select id="field-market">
+              <option value="JP">JP (日本市場)</option>
+              <option value="US">US (米国市場)</option>
+            </select>
+          </div>
+        </div>
+
+        <fieldset class="form-fieldset">
+          <legend>保有情報（任意・0の場合は損益バーを非表示）</legend>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="field-quantity">保有株数</label>
+              <input id="field-quantity" type="number" min="0" step="any" placeholder="0" />
+            </div>
+            <div class="form-field">
+              <label for="field-avg-cost">平均取得単価</label>
+              <input id="field-avg-cost" type="number" min="0" step="any" placeholder="0" />
+            </div>
+          </div>
+        </fieldset>
+
+        <div id="ticker-form-error" class="form-error hidden" role="alert"></div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-delete-in-modal" class="btn btn-danger hidden">削除</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-ghost" data-close-modal="ticker-modal">キャンセル</button>
+            <button type="submit" id="btn-save-ticker" class="btn btn-primary">保存</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Settings (GAS Endpoint & Demo Mode) -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="settings-modal-title" class="modal-title">API・接続設定</h3>
+        <button type="button" class="btn btn-icon modal-close" data-close-modal="settings-modal" aria-label="閉じる">✕</button>
+      </div>
+      <form id="settings-form" class="modal-body" novalidate>
+        <div class="form-field">
+          <label for="field-gas-url">GAS ウェブアプリ URL</label>
+          <input id="field-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
+          <p class="field-help">未設定の場合はビルトインのデモデータモードで動作します。</p>
+        </div>
+
+        <div class="form-field checkbox-field">
+          <label>
+            <input id="field-force-demo" type="checkbox" />
+            <span>デモモードを強制使用する（オフライン検証用）</span>
+          </label>
+        </div>
+
+        <div id="settings-test-result" class="form-info hidden" role="status"></div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-reset-demo" class="btn btn-ghost btn-sm">デモ初期化</button>
+          <div class="modal-footer-right">
+            <button type="button" id="btn-test-gas" class="btn btn-ghost">接続テスト</button>
+            <button type="submit" class="btn btn-primary">設定を保存</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+</body>
+</html>
