@@ -121,16 +121,16 @@
         <!-- Optional Holdings & P&L Bar (Hidden when quantity <= 0) -->
         <section id="holdings-bar" class="holdings-bar hidden" aria-label="保有資産・損益">
           <div class="holdings-bar-head">
-            <span class="holdings-title">保有資産・評価損益</span>
+            <span id="holdings-title" class="holdings-title">保有資産・評価損益</span>
             <button id="btn-edit-holdings" type="button" class="btn-link">保有情報を編集</button>
           </div>
           <div class="holdings-grid">
             <div class="holding-metric">
-              <span class="metric-label">保有株数</span>
+              <span id="holding-qty-label" class="metric-label">保有株数</span>
               <span id="holding-qty" class="metric-value">--</span>
             </div>
             <div class="holding-metric">
-              <span class="metric-label">平均取得単価</span>
+              <span id="holding-avg-cost-label" class="metric-label">平均取得単価</span>
               <span id="holding-avg-cost" class="metric-value">--</span>
             </div>
             <div class="holding-metric">
@@ -234,15 +234,27 @@
 
         <fieldset class="form-fieldset">
           <legend>保有情報（任意・0の場合は損益バーを非表示）</legend>
+          <div class="form-field" style="margin-bottom: 10px;">
+            <label for="field-holding-mode">保有タイプ（計算単位）</label>
+            <select id="field-holding-mode">
+              <option value="stock">株・ETF（1株あたり）</option>
+              <option value="fund">投資信託（1万口あたり・ETF連動）</option>
+            </select>
+          </div>
           <div class="form-grid-2">
             <div class="form-field">
-              <label for="field-quantity">保有株数</label>
+              <label id="label-quantity" for="field-quantity">保有株数</label>
               <input id="field-quantity" type="number" min="0" step="any" placeholder="0" />
             </div>
             <div class="form-field">
-              <label for="field-avg-cost">平均取得単価</label>
+              <label id="label-avg-cost" for="field-avg-cost">平均取得単価</label>
               <input id="field-avg-cost" type="number" min="0" step="any" placeholder="0" />
             </div>
+          </div>
+          <div id="fund-nav-field" class="form-field hidden" style="margin-top: 10px;">
+            <label for="field-ref-nav">現在の基準価額（1万口あたり・連動基準）</label>
+            <input id="field-ref-nav" type="number" min="0" step="any" placeholder="例: 19054" />
+            <p id="fund-nav-help" class="field-help">初回のみ証券口座の基準価額を入力してください。毎月の積立更新時は「保有口数」と「平均取得価額」の変更だけでOKです。</p>
           </div>
         </fieldset>
 

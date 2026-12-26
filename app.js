@@ -100,17 +100,23 @@
     return `約 ${sign}¥${Math.abs(jpy).toLocaleString('ja-JP')}`;
   }
 
-  function computeHoldings(quantity, avgCost, price, currency, usdjpy) {
+  function computeHoldings(quantity, avgCost, price, currency, usdjpy, holdingMode = 'stock', navRatio = 1) {
     const qty = Number(quantity);
     if (!(qty > 0)) return null;
     const cost = Math.max(0, Number(avgCost) || 0);
     const curPrice = Number(price) || 0;
-    const marketValue = qty * curPrice;
-    const costBasis = qty * cost;
+    const isFund = holdingMode === 'fund';
+    const ratio = isFund ? Math.max(0.000001, Number(navRatio) || 1) : 1;
+    const estNav = isFund ? curPrice * ratio : curPrice;
+    const units = isFund ? qty / 10000 : qty;
+
+    const marketValue = units * estNav;
+    const costBasis = units * cost;
     const gainLoss = marketValue - costBasis;
     const gainLossPct = costBasis > 0 ? (gainLoss / costBasis) * 100 : 0;
 
     const result = {
+      holding_mode: isFund ? 'fund' : 'stock',
       quantity: qty,
       avg_cost: cost,
       market_value: marketValue,
@@ -118,6 +124,11 @@
       gain_loss: gainLoss,
       gain_loss_pct: gainLossPct
     };
+
+    if (isFund) {
+      result.nav_ratio = ratio;
+      result.est_nav = estNav;
+    }
 
     if (currency === 'USD' && Number(usdjpy) > 0) {
       result.market_value_jpy = marketValue * Number(usdjpy);
@@ -540,10 +551,20 @@
         );
         return {
           ...item,
+          holding_mode: item.holding_mode === 'fund' ? 'fund' : 'stock',
+          nav_ratio: item.holding_mode === 'fund' ? Math.max(0.000001, Number(item.nav_ratio) || 1) : 1,
           change,
           change_pct: changePct,
           sparkline: spark,
-          holdings: computeHoldings(item.quantity, item.avg_cost, item.price, item.currency, DEFAULT_DEMO_USDJPY)
+          holdings: computeHoldings(
+            item.quantity,
+            item.avg_cost,
+            item.price,
+            item.currency,
+            DEFAULT_DEMO_USDJPY,
+            item.holding_mode,
+            item.nav_ratio
+          )
         };
       });
 
@@ -692,6 +713,8 @@
         market: payload.market === 'US' ? 'US' : 'JP',
         quantity: Math.max(0, Number(payload.quantity) || 0),
         avg_cost: Math.max(0, Number(payload.avg_cost) || 0),
+        holding_mode: payload.holding_mode === 'fund' ? 'fund' : 'stock',
+        nav_ratio: payload.holding_mode === 'fund' ? Math.max(0.000001, Number(payload.nav_ratio) || 1) : 1,
         active: true,
         price: basePrice,
         prev_close: prevClose,
@@ -707,6 +730,13 @@
       const idx = list.findIndex((x) => x.id === payload.id || x.ticker.toUpperCase() === String(payload.ticker || '').toUpperCase());
       if (idx === -1) throw new Error('対象の銘柄が見つかりません');
 
+      const nextMode = payload.holding_mode !== undefined
+        ? (payload.holding_mode === 'fund' ? 'fund' : 'stock')
+        : (list[idx].holding_mode || 'stock');
+      const nextRatio = nextMode === 'fund'
+        ? (payload.nav_ratio !== undefined ? Math.max(0.000001, Number(payload.nav_ratio) || 1) : (list[idx].nav_ratio || 1))
+        : 1;
+
       list[idx] = {
         ...list[idx],
         gf_symbol: payload.gf_symbol !== undefined ? String(payload.gf_symbol).trim().toUpperCase() : list[idx].gf_symbol,
@@ -714,7 +744,9 @@
         currency: payload.currency || list[idx].currency,
         market: payload.market || list[idx].market,
         quantity: payload.quantity !== undefined ? Math.max(0, Number(payload.quantity) || 0) : list[idx].quantity,
-        avg_cost: payload.avg_cost !== undefined ? Math.max(0, Number(payload.avg_cost) || 0) : list[idx].avg_cost
+        avg_cost: payload.avg_cost !== undefined ? Math.max(0, Number(payload.avg_cost) || 0) : list[idx].avg_cost,
+        holding_mode: nextMode,
+        nav_ratio: nextRatio
       };
       this.save(list);
       return { item: list[idx], watchlist: this.buildWatchlistResponse() };
@@ -945,11 +977,13 @@
       'detail-ticker-chip', 'detail-symbol-chip', 'detail-market-chip',
       'detail-display-name', 'btn-edit-current', 'detail-price', 'detail-change', 'detail-updated',
       'range-tabs', 'chart-hint', 'main-chart', 'chart-loading', 'chart-empty',
-      'holdings-bar', 'btn-edit-holdings', 'holding-qty', 'holding-avg-cost', 'holding-value', 'holding-pnl',
+      'holdings-bar', 'holdings-title', 'btn-edit-holdings', 'holding-qty-label', 'holding-qty',
+      'holding-avg-cost-label', 'holding-avg-cost', 'holding-value', 'holding-pnl',
       'news-count-label', 'news-loading', 'news-grid', 'news-more-wrap', 'btn-news-more',
       'nav-tab-list', 'nav-tab-detail', 'nav-tab-settings',
       'ticker-modal', 'ticker-modal-title', 'ticker-form', 'field-id', 'field-ticker',
       'field-gf-symbol', 'field-display-name', 'field-currency', 'field-market',
+      'field-holding-mode', 'label-quantity', 'label-avg-cost', 'fund-nav-field', 'field-ref-nav', 'fund-nav-help',
       'field-quantity', 'field-avg-cost', 'ticker-form-error', 'btn-delete-in-modal', 'btn-save-ticker',
       'settings-modal', 'settings-form', 'field-gas-url', 'field-force-demo',
       'settings-test-result', 'btn-reset-demo', 'btn-test-gas',
@@ -1123,7 +1157,9 @@
       return;
     }
 
-    const h = item.holdings || computeHoldings(item.quantity, item.avg_cost, item.price, item.currency, state.usdjpy);
+    const mode = item.holding_mode === 'fund' ? 'fund' : 'stock';
+    const ratio = mode === 'fund' ? Math.max(0.000001, Number(item.nav_ratio) || 1) : 1;
+    const h = item.holdings || computeHoldings(item.quantity, item.avg_cost, item.price, item.currency, state.usdjpy, mode, ratio);
     if (!h) {
       bar.classList.add('hidden');
       return;
@@ -1131,19 +1167,32 @@
 
     bar.classList.remove('hidden');
 
+    const isFund = (h.holding_mode || mode) === 'fund';
     const isUsd = item.currency === 'USD';
     const isUp = isPositiveChange(h.gain_loss);
     const dirClass = isUp ? 'is-up' : 'is-down';
 
+    els['holdings-title'].textContent = isFund ? '保有資産・評価損益（投資信託・1万口連動）' : '保有資産・評価損益';
+    els['holding-qty-label'].textContent = isFund ? '保有口数' : '保有株数';
+    els['holding-avg-cost-label'].textContent = isFund ? '平均取得価額' : '平均取得単価';
+
     const qtyFormatted = Number(h.quantity).toLocaleString('en-US', { maximumFractionDigits: 4 });
-    els['holding-qty'].textContent = `${qtyFormatted} 株`;
-    els['holding-avg-cost'].textContent = formatPrice(h.avg_cost, item.currency);
+    els['holding-qty'].textContent = `${qtyFormatted} ${isFund ? '口' : '株'}`;
+
+    const avgCostMain = formatPrice(h.avg_cost, item.currency);
+    els['holding-avg-cost'].innerHTML = isFund
+      ? `<span>${escapeHtml(avgCostMain)}</span><span class="metric-sub-jpy">/ 1万口</span>`
+      : escapeHtml(avgCostMain);
 
     const valMain = formatCompactCurrency(h.market_value, item.currency);
-    const valJpySub = isUsd
-      ? `<span class="metric-sub-jpy">(${escapeHtml(formatApproxJpy(h.market_value, state.usdjpy))})</span>`
-      : '';
-    els['holding-value'].innerHTML = `<span>${escapeHtml(valMain)}</span>${valJpySub}`;
+    let valSub = '';
+    if (isUsd) {
+      valSub = `<span class="metric-sub-jpy">(${escapeHtml(formatApproxJpy(h.market_value, state.usdjpy))})</span>`;
+    } else if (isFund && Number.isFinite(h.est_nav)) {
+      const estNavStr = formatCompactCurrency(h.est_nav, item.currency);
+      valSub = `<span class="metric-sub-jpy">(推定基準 ${escapeHtml(estNavStr)})</span>`;
+    }
+    els['holding-value'].innerHTML = `<span>${escapeHtml(valMain)}</span>${valSub}`;
 
     const pnlSign = h.gain_loss >= 0 ? '+' : '-';
     const pnlAbs = formatCompactCurrency(Math.abs(h.gain_loss), item.currency);
@@ -1543,7 +1592,29 @@
   /* ------------------------------------------------------------------------
    * 9. Ticker CRUD & Reordering
    * ------------------------------------------------------------------------ */
+  let editingModalItem = null;
+
+  function syncHoldingModeUi() {
+    const isFund = els['field-holding-mode'].value === 'fund';
+    els['label-quantity'].textContent = isFund ? '保有口数' : '保有株数';
+    els['label-avg-cost'].textContent = isFund ? '平均取得価額（1万口あたり）' : '平均取得単価';
+    els['fund-nav-field'].classList.toggle('hidden', !isFund);
+
+    if (isFund) {
+      const hasExistingRatio = editingModalItem && editingModalItem.holding_mode === 'fund' && Number(editingModalItem.nav_ratio) > 0;
+      if (hasExistingRatio && Number(editingModalItem.price) > 0) {
+        const estNav = Math.round(editingModalItem.price * editingModalItem.nav_ratio);
+        els['field-ref-nav'].placeholder = `現在連動中: 約 ${estNav.toLocaleString('ja-JP')}（再調整時のみ入力）`;
+        els['fund-nav-help'].textContent = `連動中（推定基準価額: 約 ¥${estNav.toLocaleString('ja-JP')}）。毎月の積立時は「保有口数」と「平均取得価額」だけ更新し、ここは空欄のままでOKです。`;
+      } else {
+        els['field-ref-nav'].placeholder = '例: 19054';
+        els['fund-nav-help'].textContent = '初回のみ証券口座の基準価額（1万口あたり）を入力してください。次回以降の積立更新時は空欄のままで連動比率を維持します。';
+      }
+    }
+  }
+
   function openTickerModal(editItem = null) {
+    editingModalItem = editItem;
     els['ticker-form-error'].classList.add('hidden');
     if (editItem) {
       els['ticker-modal-title'].textContent = `${editItem.ticker} を編集`;
@@ -1554,8 +1625,10 @@
       els['field-display-name'].value = editItem.display_name;
       els['field-currency'].value = editItem.currency;
       els['field-market'].value = editItem.market;
+      els['field-holding-mode'].value = editItem.holding_mode === 'fund' ? 'fund' : 'stock';
       els['field-quantity'].value = editItem.quantity > 0 ? editItem.quantity : '';
       els['field-avg-cost'].value = editItem.avg_cost > 0 ? editItem.avg_cost : '';
+      els['field-ref-nav'].value = '';
       els['btn-delete-in-modal'].classList.remove('hidden');
     } else {
       els['ticker-modal-title'].textContent = '銘柄を追加';
@@ -1566,10 +1639,13 @@
       els['field-display-name'].value = '';
       els['field-currency'].value = 'JPY';
       els['field-market'].value = 'JP';
+      els['field-holding-mode'].value = 'stock';
       els['field-quantity'].value = '';
       els['field-avg-cost'].value = '';
+      els['field-ref-nav'].value = '';
       els['btn-delete-in-modal'].classList.add('hidden');
     }
+    syncHoldingModeUi();
     els['ticker-modal'].classList.remove('hidden');
     (editItem ? els['field-quantity'] : els['field-ticker']).focus();
   }
@@ -1587,8 +1663,11 @@
     const displayName = els['field-display-name'].value.trim();
     const currency = els['field-currency'].value;
     const market = els['field-market'].value;
+    const holdingMode = els['field-holding-mode'].value === 'fund' ? 'fund' : 'stock';
     const quantity = els['field-quantity'].value === '' ? 0 : Number(els['field-quantity'].value);
     const avgCost = els['field-avg-cost'].value === '' ? 0 : Number(els['field-avg-cost'].value);
+    const refNavRaw = els['field-ref-nav'].value.trim();
+    const refNav = refNavRaw === '' ? null : Number(refNavRaw);
 
     const showErr = (msg) => {
       els['ticker-form-error'].textContent = msg;
@@ -1598,8 +1677,32 @@
     if (!ticker) return showErr('ティッカーを入力してください。');
     if (!gfSymbol) return showErr('Google Finance コードを入力してください。');
     if (!displayName) return showErr('表示名を入力してください。');
-    if (!Number.isFinite(quantity) || quantity < 0) return showErr('保有株数は 0 以上の数値を入力してください。');
+    if (!Number.isFinite(quantity) || quantity < 0) return showErr('保有数量は 0 以上の数値を入力してください。');
     if (!Number.isFinite(avgCost) || avgCost < 0) return showErr('平均取得単価は 0 以上の数値を入力してください。');
+
+    let navRatio = 1;
+    if (holdingMode === 'fund') {
+      const existing = id ? state.watchlist.find((x) => x.id === id) : null;
+      const currentPrice = existing && Number(existing.price) > 0 ? Number(existing.price) : 0;
+
+      if (refNav !== null) {
+        if (!Number.isFinite(refNav) || refNav <= 0) {
+          return showErr('現在の基準価額は正の数値を入力してください。');
+        }
+        if (currentPrice > 0) {
+          navRatio = Number((refNav / currentPrice).toFixed(6));
+        } else {
+          return showErr(id
+            ? '現在値を取得できていないため連動比率を計算できません。更新後に再度お試しください。'
+            : '新規追加時は一度保有数0で登録し、現在値取得後に「保有・銘柄編集」から投資信託モードを設定してください。');
+        }
+      } else if (existing && existing.holding_mode === 'fund' && Number(existing.nav_ratio) > 0) {
+        // Keep previously calibrated ratio when updating monthly quantity/avg_cost
+        navRatio = Number(existing.nav_ratio);
+      } else if (quantity > 0) {
+        return showErr('投資信託モードの初回設定時は「現在の基準価額（1万口あたり）」を入力してください（例: 19054）。');
+      }
+    }
 
     els['btn-save-ticker'].disabled = true;
     try {
@@ -1613,7 +1716,9 @@
           currency,
           market,
           quantity,
-          avg_cost: avgCost
+          avg_cost: avgCost,
+          holding_mode: holdingMode,
+          nav_ratio: navRatio
         });
         showToast(`${ticker} を更新しました`);
       } else {
@@ -1624,7 +1729,9 @@
           currency,
           market,
           quantity,
-          avg_cost: avgCost
+          avg_cost: avgCost,
+          holding_mode: holdingMode,
+          nav_ratio: navRatio
         });
         state.selectedTicker = ticker;
         localStorage.setItem(STORAGE_KEYS.SELECTED_TICKER, ticker);
@@ -1811,6 +1918,8 @@
     els['field-currency'].addEventListener('change', () => {
       els['field-market'].value = els['field-currency'].value === 'USD' ? 'US' : 'JP';
     });
+
+    els['field-holding-mode'].addEventListener('change', syncHoldingModeUi);
 
     els['ticker-form'].addEventListener('submit', handleSaveTicker);
     els['btn-delete-in-modal'].addEventListener('click', () => {
