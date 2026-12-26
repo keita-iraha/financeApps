@@ -122,7 +122,10 @@
         <section id="holdings-bar" class="holdings-bar hidden" aria-label="保有資産・損益">
           <div class="holdings-bar-head">
             <span id="holdings-title" class="holdings-title">保有資産・評価損益</span>
-            <button id="btn-edit-holdings" type="button" class="btn-link">保有情報を編集</button>
+            <div class="holdings-bar-actions">
+              <button id="btn-toggle-accounts" type="button" class="accounts-pill hidden" aria-expanded="false">口座内訳 ▾</button>
+              <button id="btn-edit-holdings" type="button" class="btn-link">保有情報を編集</button>
+            </div>
           </div>
           <div class="holdings-grid">
             <div class="holding-metric">
@@ -142,6 +145,7 @@
               <span id="holding-pnl" class="metric-value">--</span>
             </div>
           </div>
+          <div id="holdings-accounts" class="holdings-accounts hidden" aria-label="口座別内訳"></div>
         </section>
 
         <!-- Related News Section -->
@@ -255,6 +259,14 @@
             <label for="field-ref-nav">現在の基準価額（1万口あたり・連動基準）</label>
             <input id="field-ref-nav" type="number" min="0" step="any" placeholder="例: 19054" />
             <p id="fund-nav-help" class="field-help">初回のみ証券口座の基準価額を入力してください。毎月の積立更新時は「保有口数」と「平均取得価額」の変更だけでOKです。</p>
+          </div>
+          <div id="fund-accounts-section" class="fund-accounts-section hidden">
+            <div class="fund-accounts-head">
+              <span class="fund-accounts-label">口座別内訳（任意・NISA / iDeCo 等を自動合算）</span>
+              <button type="button" id="btn-add-account-row" class="btn btn-ghost btn-xs">＋ 口座追加</button>
+            </div>
+            <div id="fund-accounts-list" class="fund-accounts-list"></div>
+            <p id="fund-accounts-help" class="field-help">口座を1件以上追加すると、上の保有口数・平均取得価額は自動で合算計算され、`holdings_detail` シートに保存されます。</p>
           </div>
         </fieldset>
 

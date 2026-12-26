@@ -137,6 +137,31 @@
     return result;
   }
 
+  function aggregateFundAccounts(accounts) {
+    let totalQty = 0;
+    let totalCost = 0;
+    for (const acc of accounts || []) {
+      const q = Math.max(0, Number(acc && acc.quantity) || 0);
+      const c = Math.max(0, Number(acc && acc.avg_cost) || 0);
+      if (q > 0) {
+        totalQty += q;
+        totalCost += (q / 10000) * c;
+      }
+    }
+    const avgCost = totalQty > 0 ? Number(((totalCost / totalQty) * 10000).toFixed(4)) : 0;
+    return { quantity: totalQty, avg_cost: avgCost, cost_total: totalCost };
+  }
+
+  function buildAccountsTooltipText(accounts, currency) {
+    if (!Array.isArray(accounts) || accounts.length === 0) return '';
+    return accounts
+      .map((a) => {
+        const qStr = Number(a.quantity || 0).toLocaleString('en-US', { maximumFractionDigits: 4 });
+        return `${a.account || '口座'}: ${qStr}口 (平均 ${formatPrice(a.avg_cost, currency)})`;
+      })
+      .join('\n');
+  }
+
   function getTimeZoneParts(dateObj, timeZone) {
     const dtf = new Intl.DateTimeFormat('en-US', {
       timeZone,
@@ -549,22 +574,54 @@
           24,
           0.008
         );
+        const isFund = item.holding_mode === 'fund';
+        const rawAccounts = isFund && Array.isArray(item.accounts) ? item.accounts.filter((a) => Number(a.quantity) > 0) : [];
+        let effQty = item.quantity;
+        let effAvg = item.avg_cost;
+        if (isFund && rawAccounts.length > 0) {
+          const agg = aggregateFundAccounts(rawAccounts);
+          effQty = agg.quantity;
+          effAvg = agg.avg_cost;
+        }
+        const holdings = computeHoldings(
+          effQty,
+          effAvg,
+          item.price,
+          item.currency,
+          DEFAULT_DEMO_USDJPY,
+          item.holding_mode,
+          item.nav_ratio
+        );
+        if (holdings && isFund && rawAccounts.length > 0) {
+          holdings.accounts = rawAccounts.map((a) => {
+            const q = Number(a.quantity) || 0;
+            const avg = Number(a.avg_cost) || 0;
+            const units = q / 10000;
+            const costTotal = units * avg;
+            const mv = units * (holdings.est_nav || item.price);
+            const gl = mv - costTotal;
+            return {
+              account: a.account || '口座',
+              fund_name: a.fund_name || '',
+              quantity: q,
+              avg_cost: avg,
+              cost_total: costTotal,
+              market_value: mv,
+              gain_loss: gl,
+              gain_loss_pct: costTotal > 0 ? (gl / costTotal) * 100 : 0
+            };
+          });
+        }
         return {
           ...item,
-          holding_mode: item.holding_mode === 'fund' ? 'fund' : 'stock',
-          nav_ratio: item.holding_mode === 'fund' ? Math.max(0.000001, Number(item.nav_ratio) || 1) : 1,
+          quantity: effQty,
+          avg_cost: effAvg,
+          holding_mode: isFund ? 'fund' : 'stock',
+          nav_ratio: isFund ? Math.max(0.000001, Number(item.nav_ratio) || 1) : 1,
           change,
           change_pct: changePct,
           sparkline: spark,
-          holdings: computeHoldings(
-            item.quantity,
-            item.avg_cost,
-            item.price,
-            item.currency,
-            DEFAULT_DEMO_USDJPY,
-            item.holding_mode,
-            item.nav_ratio
-          )
+          holdings
         };
       });
 
@@ -737,16 +794,38 @@
         ? (payload.nav_ratio !== undefined ? Math.max(0.000001, Number(payload.nav_ratio) || 1) : (list[idx].nav_ratio || 1))
         : 1;
 
+      const nextAccounts = nextMode === 'fund'
+        ? (Array.isArray(payload.accounts)
+          ? payload.accounts
+            .filter((a) => a && Number(a.quantity) > 0)
+            .map((a) => ({
+              account: String(a.account || '').trim() || '口座',
+              fund_name: String(a.fund_name || '').trim(),
+              quantity: Math.max(0, Number(a.quantity) || 0),
+              avg_cost: Math.max(0, Number(a.avg_cost) || 0)
+            }))
+          : (Array.isArray(list[idx].accounts) ? list[idx].accounts : []))
+        : [];
+
+      let nextQty = payload.quantity !== undefined ? Math.max(0, Number(payload.quantity) || 0) : list[idx].quantity;
+      let nextAvg = payload.avg_cost !== undefined ? Math.max(0, Number(payload.avg_cost) || 0) : list[idx].avg_cost;
+      if (nextMode === 'fund' && nextAccounts.length > 0) {
+        const agg = aggregateFundAccounts(nextAccounts);
+        nextQty = agg.quantity;
+        nextAvg = agg.avg_cost;
+      }
+
       list[idx] = {
         ...list[idx],
         gf_symbol: payload.gf_symbol !== undefined ? String(payload.gf_symbol).trim().toUpperCase() : list[idx].gf_symbol,
         display_name: payload.display_name !== undefined ? String(payload.display_name).trim() : list[idx].display_name,
         currency: payload.currency || list[idx].currency,
         market: payload.market || list[idx].market,
-        quantity: payload.quantity !== undefined ? Math.max(0, Number(payload.quantity) || 0) : list[idx].quantity,
-        avg_cost: payload.avg_cost !== undefined ? Math.max(0, Number(payload.avg_cost) || 0) : list[idx].avg_cost,
+        quantity: nextQty,
+        avg_cost: nextAvg,
         holding_mode: nextMode,
-        nav_ratio: nextRatio
+        nav_ratio: nextRatio,
+        accounts: nextAccounts
       };
       this.save(list);
       return { item: list[idx], watchlist: this.buildWatchlistResponse() };
@@ -964,7 +1043,8 @@
     chartData: null,
     newsItems: [],
     newsVisibleCount: NEWS_PAGE_SIZE,
-    mobileView: 'list'
+    mobileView: 'list',
+    accountsExpanded: false
   };
 
   const els = {};
@@ -977,13 +1057,14 @@
       'detail-ticker-chip', 'detail-symbol-chip', 'detail-market-chip',
       'detail-display-name', 'btn-edit-current', 'detail-price', 'detail-change', 'detail-updated',
       'range-tabs', 'chart-hint', 'main-chart', 'chart-loading', 'chart-empty',
-      'holdings-bar', 'holdings-title', 'btn-edit-holdings', 'holding-qty-label', 'holding-qty',
-      'holding-avg-cost-label', 'holding-avg-cost', 'holding-value', 'holding-pnl',
+      'holdings-bar', 'holdings-title', 'btn-toggle-accounts', 'btn-edit-holdings', 'holding-qty-label', 'holding-qty',
+      'holding-avg-cost-label', 'holding-avg-cost', 'holding-value', 'holding-pnl', 'holdings-accounts',
       'news-count-label', 'news-loading', 'news-grid', 'news-more-wrap', 'btn-news-more',
       'nav-tab-list', 'nav-tab-detail', 'nav-tab-settings',
       'ticker-modal', 'ticker-modal-title', 'ticker-form', 'field-id', 'field-ticker',
       'field-gf-symbol', 'field-display-name', 'field-currency', 'field-market',
       'field-holding-mode', 'label-quantity', 'label-avg-cost', 'fund-nav-field', 'field-ref-nav', 'fund-nav-help',
+      'fund-accounts-section', 'btn-add-account-row', 'fund-accounts-list', 'fund-accounts-help',
       'field-quantity', 'field-avg-cost', 'ticker-form-error', 'btn-delete-in-modal', 'btn-save-ticker',
       'settings-modal', 'settings-form', 'field-gas-url', 'field-force-demo',
       'settings-test-result', 'btn-reset-demo', 'btn-test-gas',
@@ -1201,6 +1282,61 @@
       ? `<span class="metric-sub-jpy">(${escapeHtml(formatApproxSignedJpy(h.gain_loss, state.usdjpy))})</span>`
       : '';
     els['holding-pnl'].innerHTML = `<span class="${dirClass}">${escapeHtml(pnlMain)}</span>${pnlJpySub}`;
+
+    // Optional multi-account breakdown (NISA / iDeCo etc.) — compact toggle pill + hover tooltip
+    const accounts = (isFund && Array.isArray(h.accounts)) ? h.accounts.filter((a) => Number(a.quantity) > 0) : [];
+    const toggleBtn = els['btn-toggle-accounts'];
+    const accountsWrap = els['holdings-accounts'];
+
+    if (accounts.length > 0) {
+      const tipText = buildAccountsTooltipText(accounts, item.currency);
+      els['holding-qty'].title = tipText;
+      toggleBtn.title = tipText;
+      toggleBtn.classList.remove('hidden');
+      toggleBtn.setAttribute('aria-expanded', String(state.accountsExpanded));
+      toggleBtn.textContent = `口座内訳 (${accounts.length}) ${state.accountsExpanded ? '▴' : '▾'}`;
+
+      accountsWrap.innerHTML = accounts.map((acc) => {
+        const qStr = Number(acc.quantity).toLocaleString('en-US', { maximumFractionDigits: 4 });
+        const avgStr = formatPrice(acc.avg_cost, item.currency);
+        const mvVal = Number.isFinite(Number(acc.market_value))
+          ? Number(acc.market_value)
+          : (Number(acc.quantity) / 10000) * (h.est_nav || item.price);
+        const costVal = Number.isFinite(Number(acc.cost_total))
+          ? Number(acc.cost_total)
+          : (Number(acc.quantity) / 10000) * Number(acc.avg_cost || 0);
+        const glVal = Number.isFinite(Number(acc.gain_loss)) ? Number(acc.gain_loss) : (mvVal - costVal);
+        const glPct = Number.isFinite(Number(acc.gain_loss_pct))
+          ? Number(acc.gain_loss_pct)
+          : (costVal > 0 ? (glVal / costVal) * 100 : 0);
+        const accUp = isPositiveChange(glVal);
+        const accDir = accUp ? 'is-up' : 'is-down';
+        const accSign = glVal >= 0 ? '+' : '-';
+        const mvStr = formatCompactCurrency(mvVal, item.currency);
+        const glStr = `${accSign}${formatCompactCurrency(Math.abs(glVal), item.currency)} (${formatChangePct(glPct)})`;
+        const fundTitleAttr = acc.fund_name ? ` title="${escapeHtml(acc.fund_name)}"` : '';
+
+        return `
+          <div class="account-breakdown-row"${fundTitleAttr}>
+            <div class="account-breakdown-left">
+              <span class="account-tag">${escapeHtml(acc.account || '口座')}</span>
+              <span class="account-qty-cost">${escapeHtml(qStr)} 口 · 平均 ${escapeHtml(avgStr)}</span>
+            </div>
+            <div class="account-breakdown-right">
+              <span class="account-val">${escapeHtml(mvStr)}</span>
+              <span class="account-pnl ${accDir}">${escapeHtml(glStr)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+      accountsWrap.classList.toggle('hidden', !state.accountsExpanded);
+    } else {
+      els['holding-qty'].title = '';
+      toggleBtn.title = '';
+      toggleBtn.classList.add('hidden');
+      accountsWrap.classList.add('hidden');
+      accountsWrap.innerHTML = '';
+    }
   }
 
   function renderMainChart(item, chartData) {
@@ -1525,6 +1661,7 @@
 
   async function selectTicker(ticker, { switchMobile = false } = {}) {
     state.selectedTicker = ticker;
+    state.accountsExpanded = false;
     localStorage.setItem(STORAGE_KEYS.SELECTED_TICKER, ticker);
     renderWatchlist();
     if (switchMobile) {
@@ -1593,12 +1730,47 @@
    * 9. Ticker CRUD & Reordering
    * ------------------------------------------------------------------------ */
   let editingModalItem = null;
+  let editingFundAccounts = [];
+
+  function renderFundAccountRows() {
+    const listEl = els['fund-accounts-list'];
+    listEl.innerHTML = '';
+    const isFund = els['field-holding-mode'].value === 'fund';
+    const hasRows = isFund && editingFundAccounts.length > 0;
+
+    editingFundAccounts.forEach((acc, idx) => {
+      const row = document.createElement('div');
+      row.className = 'fund-account-editor-row';
+      row.innerHTML = `
+        <input type="text" data-acc-field="account" data-idx="${idx}" placeholder="NISA/iDeCo" value="${escapeHtml(acc.account || '')}" aria-label="口座名" />
+        <input type="number" min="0" step="any" data-acc-field="quantity" data-idx="${idx}" placeholder="口数" value="${acc.quantity > 0 ? escapeHtml(acc.quantity) : ''}" aria-label="口数" />
+        <input type="number" min="0" step="any" data-acc-field="avg_cost" data-idx="${idx}" placeholder="平均取得価額" value="${acc.avg_cost > 0 ? escapeHtml(acc.avg_cost) : ''}" aria-label="平均取得価額" />
+        <button type="button" class="btn-remove-acc" data-remove-acc="${idx}" title="口座を削除" aria-label="口座を削除">✕</button>
+      `;
+      listEl.appendChild(row);
+    });
+
+    // When multi-account rows are active, top quantity/avg_cost act as live weighted-average preview
+    els['field-quantity'].disabled = hasRows;
+    els['field-avg-cost'].disabled = hasRows;
+    if (hasRows) {
+      recalcFromFundAccountRows();
+    }
+  }
+
+  function recalcFromFundAccountRows() {
+    if (els['field-holding-mode'].value !== 'fund' || editingFundAccounts.length === 0) return;
+    const agg = aggregateFundAccounts(editingFundAccounts);
+    els['field-quantity'].value = agg.quantity > 0 ? agg.quantity : '';
+    els['field-avg-cost'].value = agg.avg_cost > 0 ? Number(agg.avg_cost.toFixed(2)) : '';
+  }
 
   function syncHoldingModeUi() {
     const isFund = els['field-holding-mode'].value === 'fund';
     els['label-quantity'].textContent = isFund ? '保有口数' : '保有株数';
     els['label-avg-cost'].textContent = isFund ? '平均取得価額（1万口あたり）' : '平均取得単価';
     els['fund-nav-field'].classList.toggle('hidden', !isFund);
+    els['fund-accounts-section'].classList.toggle('hidden', !isFund);
 
     if (isFund) {
       const hasExistingRatio = editingModalItem && editingModalItem.holding_mode === 'fund' && Number(editingModalItem.nav_ratio) > 0;
@@ -1611,10 +1783,20 @@
         els['fund-nav-help'].textContent = '初回のみ証券口座の基準価額（1万口あたり）を入力してください。次回以降の積立更新時は空欄のままで連動比率を維持します。';
       }
     }
+    renderFundAccountRows();
   }
 
   function openTickerModal(editItem = null) {
     editingModalItem = editItem;
+    const existingAccounts = (editItem && editItem.holding_mode === 'fund' && editItem.holdings && Array.isArray(editItem.holdings.accounts))
+      ? editItem.holdings.accounts.map((a) => ({
+        account: a.account || '',
+        fund_name: a.fund_name || '',
+        quantity: Number(a.quantity) || 0,
+        avg_cost: Number(a.avg_cost) || 0
+      }))
+      : [];
+    editingFundAccounts = existingAccounts;
     els['ticker-form-error'].classList.add('hidden');
     if (editItem) {
       els['ticker-modal-title'].textContent = `${editItem.ticker} を編集`;
@@ -1647,7 +1829,7 @@
     }
     syncHoldingModeUi();
     els['ticker-modal'].classList.remove('hidden');
-    (editItem ? els['field-quantity'] : els['field-ticker']).focus();
+    (editItem && !els['field-quantity'].disabled ? els['field-quantity'] : els['field-ticker']).focus();
   }
 
   function closeModal(modalId) {
@@ -1707,8 +1889,23 @@
     els['btn-save-ticker'].disabled = true;
     try {
       let res;
+      const hadExistingAccounts = Boolean(
+        editingModalItem && editingModalItem.holdings && Array.isArray(editingModalItem.holdings.accounts) && editingModalItem.holdings.accounts.length > 0
+      );
+      const validFundAccounts = holdingMode === 'fund'
+        ? editingFundAccounts
+          .filter((a) => Number(a.quantity) > 0)
+          .map((a) => ({
+            account: String(a.account || '').trim() || '口座',
+            fund_name: String(a.fund_name || '').trim() || displayName,
+            quantity: Number(a.quantity),
+            avg_cost: Math.max(0, Number(a.avg_cost) || 0)
+          }))
+        : [];
+      const shouldSendAccounts = holdingMode === 'fund' && (validFundAccounts.length > 0 || hadExistingAccounts);
+
       if (id) {
-        res = await ApiClient.call('updateTicker', {
+        const updatePayload = {
           id,
           ticker,
           gf_symbol: gfSymbol,
@@ -1719,7 +1916,11 @@
           avg_cost: avgCost,
           holding_mode: holdingMode,
           nav_ratio: navRatio
-        });
+        };
+        if (shouldSendAccounts) {
+          updatePayload.accounts = validFundAccounts;
+        }
+        res = await ApiClient.call('updateTicker', updatePayload);
         showToast(`${ticker} を更新しました`);
       } else {
         res = await ApiClient.call('addTicker', {
@@ -1868,6 +2069,11 @@
       const item = getSelectedItem();
       if (item) openTickerModal(item);
     });
+    els['btn-toggle-accounts'].addEventListener('click', () => {
+      state.accountsExpanded = !state.accountsExpanded;
+      const item = getSelectedItem();
+      if (item) renderHoldingsBar(item);
+    });
 
     // Range tabs
     els['range-tabs'].addEventListener('click', (ev) => {
@@ -1920,6 +2126,52 @@
     });
 
     els['field-holding-mode'].addEventListener('change', syncHoldingModeUi);
+
+    els['btn-add-account-row'].addEventListener('click', () => {
+      // Seed first row with current single-account input if user already typed quantity/avg_cost
+      if (editingFundAccounts.length === 0) {
+        const curQty = Number(els['field-quantity'].value) || 0;
+        const curAvg = Number(els['field-avg-cost'].value) || 0;
+        if (curQty > 0) {
+          editingFundAccounts.push({
+            account: 'NISA',
+            fund_name: els['field-display-name'].value.trim(),
+            quantity: curQty,
+            avg_cost: curAvg
+          });
+        }
+      }
+      const nextDefaultName = editingFundAccounts.some((a) => a.account === 'NISA')
+        ? (editingFundAccounts.some((a) => a.account === 'iDeCo') ? '特定' : 'iDeCo')
+        : 'NISA';
+      editingFundAccounts.push({
+        account: nextDefaultName,
+        fund_name: els['field-display-name'].value.trim(),
+        quantity: 0,
+        avg_cost: 0
+      });
+      renderFundAccountRows();
+    });
+
+    els['fund-accounts-list'].addEventListener('input', (ev) => {
+      const input = ev.target.closest('[data-acc-field]');
+      if (!input) return;
+      const idx = Number(input.dataset.idx);
+      const field = input.dataset.accField;
+      if (!editingFundAccounts[idx]) return;
+      editingFundAccounts[idx][field] = (field === 'account' || field === 'fund_name')
+        ? input.value
+        : (input.value === '' ? 0 : Number(input.value));
+      recalcFromFundAccountRows();
+    });
+
+    els['fund-accounts-list'].addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-remove-acc]');
+      if (!btn) return;
+      const idx = Number(btn.dataset.removeAcc);
+      editingFundAccounts.splice(idx, 1);
+      renderFundAccountRows();
+    });
 
     els['ticker-form'].addEventListener('submit', handleSaveTicker);
     els['btn-delete-in-modal'].addEventListener('click', () => {
@@ -1993,6 +2245,8 @@
     formatApproxJpy,
     formatApproxSignedJpy,
     computeHoldings,
+    aggregateFundAccounts,
+    buildAccountsTooltipText,
     formatTradeTimestamp,
     formatRelativeTimeJa,
     buildJpIntradaySeries,

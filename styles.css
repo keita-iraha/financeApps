@@ -575,7 +575,173 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.holdings-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.accounts-pill {
+  background: rgba(138, 180, 248, 0.12);
+  border: 1px solid rgba(138, 180, 248, 0.28);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.5;
+  transition: background-color 0.15s ease;
+}
+
+.accounts-pill:hover {
+  background: rgba(138, 180, 248, 0.2);
+}
+
+.holdings-accounts {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-breakdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  background: rgba(16, 18, 24, 0.55);
+  border: 1px solid rgba(42, 46, 57, 0.7);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+
+.account-breakdown-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.account-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.account-qty-cost {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.account-breakdown-right {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.account-val {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.account-pnl {
+  font-weight: 600;
+  font-size: 11.5px;
+}
+
+.fund-accounts-section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fund-accounts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fund-accounts-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.btn-xs {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.fund-accounts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fund-account-editor-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) minmax(0, 1fr) 26px;
+  gap: 6px;
+  align-items: center;
+}
+
+.fund-account-editor-row input {
+  width: 100%;
+  background: var(--bg-app);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.fund-account-editor-row input:focus {
+  border-color: var(--accent);
+}
+
+.btn-remove-acc {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.btn-remove-acc:hover {
+  color: var(--danger);
+  border-color: var(--danger);
 }
 
 .holdings-title {
